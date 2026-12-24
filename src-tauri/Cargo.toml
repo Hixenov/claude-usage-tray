@@ -1,6 +1,6 @@
 [package]
 name = "claude-usage-tray"
-version = "0.1.1"
+version = "0.1.2"
 description = "Lightweight tray monitor for Claude subscription usage limits"
 edition = "2021"
 license = "MIT"
