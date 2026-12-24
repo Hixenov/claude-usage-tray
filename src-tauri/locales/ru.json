@@ -8,6 +8,7 @@
   "err_no_token": "Войдите в Claude Code: claude auth login",
   "err_auth_expired": "Токен Claude Code истёк — откройте Claude Code или выполните claude auth login",
   "err_rate_limited": "Слишком много запросов, повтор позже",
+  "err_rate_limited_until": "Claude просит подождать, повтор через {time}",
   "err_network": "Нет связи с api.anthropic.com",
   "err_server": "Ошибка сервера ({code})",
   "err_http": "Ошибка HTTP {code}",

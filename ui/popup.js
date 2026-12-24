@@ -54,6 +54,7 @@ function render(view) {
   $("stale").hidden = !view.stale;
   $("quotas").replaceChildren(...view.quotas.map(quotaItem));
   $("loading").hidden = view.quotas.length > 0 || Boolean(view.error_text);
+  $("refresh").disabled = !view.can_refresh;
   $("updated").textContent = view.updated_text || "";
   fit();
 }

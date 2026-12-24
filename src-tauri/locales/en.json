@@ -8,6 +8,7 @@
   "err_no_token": "Sign in to Claude Code: claude auth login",
   "err_auth_expired": "Claude Code token expired — open Claude Code or run claude auth login",
   "err_rate_limited": "Too many requests, retrying later",
+  "err_rate_limited_until": "Claude asks to wait, retrying in {time}",
   "err_network": "Can't reach api.anthropic.com",
   "err_server": "Server error ({code})",
   "err_http": "HTTP error {code}",

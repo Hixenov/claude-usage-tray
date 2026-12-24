@@ -1,5 +1,6 @@
 pub mod alerts;
 pub mod api;
+pub mod cache;
 pub mod credentials;
 pub mod i18n;
 pub mod model;
@@ -15,6 +16,7 @@ use alerts::FiredSet;
 use i18n::Strings;
 use model::AppState;
 use settings::Settings;
+use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 use std::time::Instant;
@@ -36,6 +38,26 @@ pub struct Shared {
     /// The positioner plugin knows where the tray icon is.
     pub tray_pos_known: AtomicBool,
     pub dark_panel: bool,
+    /// Where the last numbers are kept between runs.
+    pub cache_dir: Option<PathBuf>,
+}
+
+/// State and already announced thresholds as they were before the last exit.
+fn restore(cached: cache::Cached, settings: &Settings) -> (AppState, FiredSet) {
+    let mut fired = FiredSet::default();
+    if let Some(snap) = &cached.snapshot {
+        // Without a previous snapshot this only marks thresholds, it alerts nothing.
+        let _ = alerts::evaluate(None, snap, &mut fired, settings, snap.fetched_at);
+    }
+    let state = AppState {
+        snapshot: cached.snapshot,
+        last_error: cached
+            .retry_at
+            .map(|_| model::ApiError::RateLimited { retry_after: None }),
+        retry_at: cached.retry_at,
+        ..AppState::default()
+    };
+    (state, fired)
 }
 
 /// Shows a system notification titled with the app name.
@@ -47,17 +69,25 @@ pub fn notify(app: &AppHandle, body: &str) {
 pub fn run() {
     let (settings, settings_err) = settings::load_from(&settings::search_dirs());
     let lang = i18n::resolve_lang(&settings.language, sys_locale::get_locale().as_deref());
+    let context = tauri::generate_context!();
+    let cache_dir = cache::dir(&context.config().identifier);
+    let cached = cache_dir
+        .as_deref()
+        .map(|d| cache::load(d, time::OffsetDateTime::now_utc()))
+        .unwrap_or_default();
+    let (state, fired) = restore(cached, &settings);
     let shared = Shared {
-        state: Mutex::new(AppState::default()),
+        state: Mutex::new(state),
         settings,
         strings: Strings::new(lang),
-        fired: Mutex::new(FiredSet::default()),
+        fired: Mutex::new(fired),
         refresh: tokio::sync::Notify::new(),
         popup_open: AtomicBool::new(false),
         last_manual: Mutex::new(None),
         popup_closed_at: Mutex::new(None),
         tray_pos_known: AtomicBool::new(false),
         dark_panel: tray_icon::panel_is_dark(),
+        cache_dir,
     };
 
     tauri::Builder::default()
@@ -99,7 +129,7 @@ pub fn run() {
             poller::spawn(handle);
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|_app, event| {
             // Closing the popup must not quit the tray app.
@@ -110,4 +140,48 @@ pub fn run() {
                 api.prevent_exit();
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use model::{ApiError, Period, Quota, Snapshot};
+    use time::{macros::datetime, Duration};
+
+    #[test]
+    fn restart_keeps_numbers_and_pause_without_repeating_alerts() {
+        let now = datetime!(2026-11-04 12:00 UTC);
+        let snap = |utilization| Snapshot {
+            quotas: vec![Quota {
+                key: "five_hour".into(),
+                utilization,
+                resets_at: Some(now + Duration::hours(2)),
+                period: Period::FiveHour,
+            }],
+            fetched_at: now,
+        };
+        let s = Settings::default();
+        let cached = cache::Cached {
+            snapshot: Some(snap(85.0)),
+            retry_at: Some(now + Duration::minutes(30)),
+        };
+        let (state, mut fired) = restore(cached, &s);
+        assert!(state.paused(now));
+        assert!(matches!(
+            state.last_error,
+            Some(ApiError::RateLimited { .. })
+        ));
+        let prev = state.snapshot.as_ref();
+        assert!(alerts::evaluate(prev, &snap(86.0), &mut fired, &s, now).is_empty());
+        assert_eq!(
+            alerts::evaluate(prev, &snap(96.0), &mut fired, &s, now).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn first_start_is_empty() {
+        let (state, _) = restore(cache::Cached::default(), &Settings::default());
+        assert_eq!(state, AppState::default());
+    }
 }

@@ -27,6 +27,8 @@ pub struct PopupView {
     pub updated_text: Option<String>,
     pub stale: bool,
     pub error_text: Option<String>,
+    /// False while the server asked to wait: a request would be refused anyway.
+    pub can_refresh: bool,
 }
 
 /// Replaces `{name}` placeholders in a localized template.
@@ -61,6 +63,18 @@ pub fn error_text(e: &ApiError, strings: &Strings) -> String {
         ApiError::Server(code) => fill(strings.t("err_server"), &[("code", &code.to_string())]),
         ApiError::Http(code) => fill(strings.t("err_http"), &[("code", &code.to_string())]),
         ApiError::Malformed => strings.t("err_malformed").to_string(),
+    }
+}
+
+/// The current error, with the time left until the next attempt during a pause.
+fn current_error(st: &AppState, strings: &Strings, now: OffsetDateTime) -> Option<String> {
+    let e = st.last_error.as_ref()?;
+    match st.retry_at.filter(|_| st.paused(now)) {
+        Some(at) => Some(fill(
+            strings.t("err_rate_limited_until"),
+            &[("time", &format_duration(at - now, strings.lang()))],
+        )),
+        None => Some(error_text(e, strings)),
     }
 }
 
@@ -102,7 +116,8 @@ pub fn build_view(
         quotas,
         updated_text,
         stale: is_stale(st, s, now),
-        error_text: st.last_error.as_ref().map(|e| error_text(e, strings)),
+        error_text: current_error(st, strings, now),
+        can_refresh: !st.paused(now),
     }
 }
 
@@ -130,9 +145,9 @@ pub fn tooltip_text(st: &AppState, s: &Settings, strings: &Strings, now: OffsetD
             out.push_str(&fill(strings.t("tooltip_updated_ago"), &[("time", &ago)]));
         }
     }
-    if let Some(e) = &st.last_error {
+    if let Some(text) = current_error(st, strings, now) {
         out.push('\n');
-        out.push_str(&error_text(e, strings));
+        out.push_str(&text);
     }
     out
 }
@@ -276,6 +291,24 @@ mod tests {
             v.error_text.as_deref(),
             Some("Can't reach api.anthropic.com")
         );
+    }
+
+    #[test]
+    fn rate_limit_pause_shows_the_time_left() {
+        let mut st = default_state();
+        st.last_error = Some(ApiError::RateLimited { retry_after: None });
+        st.retry_at = Some(NOW + Duration::minutes(43));
+        let (s, ru) = (Settings::default(), Strings::new(Lang::Ru));
+        let v = build_view(&st, &s, &ru, NOW);
+        assert_eq!(v.quotas.len(), 2);
+        assert_eq!(
+            v.error_text.as_deref(),
+            Some("Claude просит подождать, повтор через 43 мин")
+        );
+        assert!(!v.can_refresh);
+        assert!(tooltip_text(&st, &s, &ru, NOW).contains("43 мин"));
+        assert!(build_view(&st, &s, &ru, NOW + Duration::minutes(43)).can_refresh);
+        assert!(build_view(&default_state(), &s, &ru, NOW).can_refresh);
     }
 
     #[test]

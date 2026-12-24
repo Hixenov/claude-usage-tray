@@ -8,6 +8,11 @@ const MIN_DELAY: Duration = Duration::seconds(30);
 const POPUP_DELAY: Duration = Duration::seconds(60);
 const BACKOFF_START: Duration = Duration::seconds(60);
 const BACKOFF_MAX: Duration = Duration::seconds(900);
+/// The usage endpoint limits requests strictly, so start slower than for other errors.
+const RATE_LIMIT_START: Duration = Duration::minutes(5);
+const RATE_LIMIT_MAX: Duration = Duration::hours(1);
+/// Upper bound for a pause the server asks for.
+const RETRY_AFTER_MAX: Duration = Duration::hours(24);
 const ACTIVE_WINDOW: Duration = Duration::minutes(15);
 const AFTER_RESET: Duration = Duration::seconds(30);
 
@@ -49,17 +54,19 @@ pub fn next_backoff(prev: Option<Duration>, err: &ApiError) -> Option<Duration> 
     match err {
         ApiError::AuthExpired => Some(BACKOFF_START),
         ApiError::TokenUnreadable => Some(MIN_DELAY),
-        ApiError::RateLimited {
-            retry_after: Some(n),
-        } => {
-            let secs = i64::try_from(*n).unwrap_or(i64::MAX / 2);
-            Some(Duration::seconds(secs).clamp(MIN_DELAY, BACKOFF_MAX))
+        ApiError::RateLimited { retry_after } => {
+            let own = prev.map_or(RATE_LIMIT_START, |p| {
+                (p * 2_i32).clamp(RATE_LIMIT_START, RATE_LIMIT_MAX)
+            });
+            // The server may answer "retry after 0" and still refuse the next request.
+            let asked = i64::try_from(retry_after.unwrap_or(0)).unwrap_or(i64::MAX);
+            Some(own.max(Duration::seconds(asked)).min(RETRY_AFTER_MAX))
         }
-        ApiError::RateLimited { retry_after: None }
-        | ApiError::Server(_)
-        | ApiError::Network(_) => Some(prev.map_or(BACKOFF_START, |p: Duration| {
-            (p * 2_i32).clamp(BACKOFF_START, BACKOFF_MAX)
-        })),
+        ApiError::Server(_) | ApiError::Network(_) => {
+            Some(prev.map_or(BACKOFF_START, |p: Duration| {
+                (p * 2_i32).clamp(BACKOFF_START, BACKOFF_MAX)
+            }))
+        }
         ApiError::NoToken | ApiError::Http(_) | ApiError::Malformed => None,
     }
 }
@@ -85,18 +92,43 @@ pub fn utilization_changed(prev: Option<&Snapshot>, next: &Snapshot) -> bool {
     pairs(prev) != pairs(next)
 }
 
+/// The profile (e-mail, plan) is a second request, so it is only sent right after a
+/// successful usage request, and a failure does not repeat it on every poll.
+pub fn profile_due(
+    usage_ok: bool,
+    last_try: Option<OffsetDateTime>,
+    have_profile: bool,
+    now: OffsetDateTime,
+) -> bool {
+    let every = if have_profile {
+        PROFILE_EVERY
+    } else {
+        PROFILE_RETRY
+    };
+    usage_ok && last_try.is_none_or(|t| now - t >= every)
+}
+
 // ---------------------------------------------------------------------------
 // Async loop (not unit-tested: it only wires the pure functions above to I/O).
 
 const MANUAL_THROTTLE: std::time::Duration = std::time::Duration::from_secs(10);
-const PROFILE_EVERY: std::time::Duration = std::time::Duration::from_secs(3600);
+const PROFILE_EVERY: Duration = Duration::hours(1);
+const PROFILE_RETRY: Duration = Duration::minutes(15);
 /// Sleep in slices so a wall-clock jump (system sleep/resume) is noticed promptly.
 const SLEEP_SLICE: Duration = Duration::seconds(30);
 
-/// Wakes the polling loop now, at most once per 10 s.
+/// Wakes the polling loop now, at most once per 10 s and never during a rate-limit pause.
 pub fn request_refresh(app: &tauri::AppHandle) {
     use tauri::Manager;
     let shared = app.state::<crate::Shared>();
+    if shared
+        .state
+        .lock()
+        .unwrap()
+        .paused(OffsetDateTime::now_utc())
+    {
+        return;
+    }
     let mut last = shared.last_manual.lock().unwrap();
     if last.is_some_and(|t| t.elapsed() < MANUAL_THROTTLE) {
         return;
@@ -108,17 +140,28 @@ pub fn request_refresh(app: &tauri::AppHandle) {
 pub fn spawn(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         let client = crate::api::Client::new();
-        let mut backoff: Option<Duration> = None;
-        let mut profile_at: Option<std::time::Instant> = None;
+        let mut backoff = restored_pause(&app);
+        let mut profile_at: Option<OffsetDateTime> = None;
+        if backoff.is_some() {
+            crate::tray::update(&app);
+            wait(&app, backoff).await;
+        }
         loop {
-            if profile_at.is_none_or(|t| t.elapsed() >= PROFILE_EVERY) {
+            let result = client.fetch_usage().await;
+            let now = OffsetDateTime::now_utc();
+            let have_profile = {
+                use tauri::Manager;
+                let shared = app.state::<crate::Shared>();
+                let st = shared.state.lock().unwrap();
+                st.profile.is_some()
+            };
+            if profile_due(result.is_ok(), profile_at, have_profile, now) {
+                profile_at = Some(now);
                 if let Some(p) = client.fetch_profile().await {
                     use tauri::Manager;
                     app.state::<crate::Shared>().state.lock().unwrap().profile = Some(p);
-                    profile_at = Some(std::time::Instant::now());
                 }
             }
-            let result = client.fetch_usage().await;
             let alerts = apply(&app, result, &mut backoff);
             for alert in &alerts {
                 crate::notify(&app, &alert_text(&app, alert));
@@ -128,6 +171,18 @@ pub fn spawn(app: tauri::AppHandle) {
             wait(&app, backoff).await;
         }
     });
+}
+
+/// What is left of a rate-limit pause from before a restart.
+fn restored_pause(app: &tauri::AppHandle) -> Option<Duration> {
+    use tauri::Manager;
+    let now = OffsetDateTime::now_utc();
+    let shared = app.state::<crate::Shared>();
+    let st = shared.state.lock().unwrap();
+    if !st.paused(now) {
+        return None;
+    }
+    st.retry_at.map(|r| r - now)
 }
 
 /// Stores a fetch result in the shared state and returns the alerts it triggers.
@@ -140,7 +195,7 @@ fn apply(
     let shared = app.state::<crate::Shared>();
     let mut st = shared.state.lock().unwrap();
     let now = OffsetDateTime::now_utc();
-    match result {
+    let alerts = match result {
         Ok(quotas) => {
             let snap = Snapshot {
                 quotas,
@@ -159,15 +214,27 @@ fn apply(
             );
             st.snapshot = Some(snap);
             st.last_error = None;
+            st.retry_at = None;
             *backoff = None;
             alerts
         }
         Err(e) => {
             *backoff = next_backoff(*backoff, &e);
+            st.retry_at = backoff.map(|b| now + b);
             st.last_error = Some(e);
             vec![]
         }
+    };
+    if let Some(dir) = &shared.cache_dir {
+        let cached = crate::cache::Cached {
+            snapshot: st.snapshot.clone(),
+            retry_at: st.retry_at.filter(|_| st.paused(now)),
+        };
+        if let Err(e) = crate::cache::save(dir, &cached) {
+            eprintln!("claude-usage-tray: cannot save the last numbers: {e}");
+        }
     }
+    alerts
 }
 
 fn alert_text(app: &tauri::AppHandle, alert: &crate::alerts::Alert) -> String {
@@ -225,8 +292,15 @@ async fn wait(app: &tauri::AppHandle, backoff: Option<Duration>) {
         }
         let slice = remaining.min(SLEEP_SLICE).unsigned_abs();
         tokio::select! {
-            _ = tokio::time::sleep(slice) => {}
-            _ = shared.refresh.notified() => return,
+            // Keeps "retry in ..." current in an open popup.
+            _ = tokio::time::sleep(slice) => crate::popup::emit_state(app),
+            _ = shared.refresh.notified() => {
+                // The click may be older than the answer that started the pause.
+                let paused = shared.state.lock().unwrap().paused(OffsetDateTime::now_utc());
+                if !paused {
+                    return;
+                }
+            }
         }
     }
 }
@@ -344,7 +418,7 @@ mod tests {
         );
         assert_eq!(
             next_backoff(None, &ApiError::RateLimited { retry_after: None }),
-            Some(Duration::seconds(60))
+            Some(Duration::minutes(5))
         );
         assert_eq!(
             next_backoff(None, &ApiError::Server(502)),
@@ -357,9 +431,38 @@ mod tests {
         let e = |n| ApiError::RateLimited {
             retry_after: Some(n),
         };
-        assert_eq!(next_backoff(None, &e(120)), Some(Duration::seconds(120)));
-        assert_eq!(next_backoff(None, &e(1)), Some(Duration::seconds(30)));
-        assert_eq!(next_backoff(None, &e(99_999)), Some(Duration::seconds(900)));
+        // A long pause is kept as is, not cut to the cap for other errors.
+        assert_eq!(next_backoff(None, &e(3600)), Some(Duration::hours(1)));
+        assert_eq!(next_backoff(None, &e(7200)), Some(Duration::hours(2)));
+        // Garbage must not stop the app for good.
+        assert_eq!(next_backoff(None, &e(u64::MAX)), Some(Duration::hours(24)));
+    }
+
+    #[test]
+    fn short_retry_after_does_not_cause_a_request_storm() {
+        let e = ApiError::RateLimited {
+            retry_after: Some(0),
+        };
+        assert_eq!(next_backoff(None, &e), Some(Duration::minutes(5)));
+        assert_eq!(
+            next_backoff(Some(Duration::minutes(5)), &e),
+            Some(Duration::minutes(10))
+        );
+        assert_eq!(
+            next_backoff(Some(Duration::minutes(50)), &e),
+            Some(Duration::hours(1))
+        );
+    }
+
+    #[test]
+    fn profile_follows_a_successful_usage_request() {
+        let ago = |m| Some(NOW - Duration::minutes(m));
+        assert!(profile_due(true, None, false, NOW));
+        assert!(!profile_due(false, None, false, NOW));
+        assert!(!profile_due(true, ago(3), false, NOW));
+        assert!(profile_due(true, ago(15), false, NOW));
+        assert!(!profile_due(true, ago(15), true, NOW));
+        assert!(profile_due(true, ago(60), true, NOW));
     }
 
     #[test]
