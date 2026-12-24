@@ -1,12 +1,27 @@
 //! Ready-to-display data for the popup and the tray tooltip (all text localized here).
 
-use crate::i18n::{format_duration, quota_name, quota_short, Strings};
+use crate::history::compact;
+use crate::i18n::{format_duration, quota_short, quota_title, weekday, Strings};
 use crate::model::{ApiError, AppState, Quota};
 use crate::pace::{elapsed_fraction, is_ahead};
 use crate::settings::Settings;
 use crate::tray_icon::{bar_color, Bar};
+use chrono::Datelike;
 use serde::Serialize;
 use time::{Duration, OffsetDateTime};
+
+/// More models than this do not help and make the popup too tall.
+const MAX_MODELS: usize = 5;
+
+/// One row of "tokens by day" or "tokens by model".
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct TokensView {
+    pub name: String,
+    pub count: String,
+    /// Share of the largest row (0–1).
+    pub fraction: f64,
+    pub today: bool,
+}
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct QuotaView {
@@ -27,6 +42,9 @@ pub struct PopupView {
     pub updated_text: Option<String>,
     pub stale: bool,
     pub error_text: Option<String>,
+    pub days: Vec<TokensView>,
+    pub models: Vec<TokensView>,
+    pub week_total: Option<String>,
     /// False while the server asked to wait: a request would be refused anyway.
     pub can_refresh: bool,
 }
@@ -78,6 +96,46 @@ fn current_error(st: &AppState, strings: &Strings, now: OffsetDateTime) -> Optio
     }
 }
 
+fn tokens(st: &AppState, strings: &Strings) -> (Vec<TokensView>, Vec<TokensView>) {
+    let Some(u) = &st.usage else {
+        return (vec![], vec![]);
+    };
+    let share = |n: u64, max: u64| n as f64 / max.max(1) as f64;
+    let max_day = u.days.iter().map(|d| d.1).max().unwrap_or(0);
+    let last = u.days.last().map(|d| d.0);
+    let days = u
+        .days
+        .iter()
+        .map(|(day, n)| {
+            let today = Some(*day) == last;
+            let name = if today {
+                strings.t("popup_today")
+            } else {
+                weekday(day.weekday().num_days_from_monday(), strings.lang())
+            };
+            TokensView {
+                name: name.to_string(),
+                count: compact(*n),
+                fraction: share(*n, max_day),
+                today,
+            }
+        })
+        .collect();
+    let max_model = u.models.first().map_or(0, |m| m.1);
+    let models = u
+        .models
+        .iter()
+        .take(MAX_MODELS)
+        .map(|(name, n)| TokensView {
+            name: name.clone(),
+            count: compact(*n),
+            fraction: share(*n, max_model),
+            today: false,
+        })
+        .collect();
+    (days, models)
+}
+
 pub fn build_view(
     st: &AppState,
     s: &Settings,
@@ -88,7 +146,7 @@ pub fn build_view(
     let quotas = visible(st, s)
         .map(|q| QuotaView {
             key: q.key.clone(),
-            name: quota_name(&q.key, lang),
+            name: quota_title(&q.key, lang),
             percent: q.utilization.round().clamp(0.0, 100.0) as u8,
             elapsed: elapsed_fraction(q, now),
             color: bar_color(q.utilization, is_ahead(q, now)).css(),
@@ -110,7 +168,14 @@ pub fn build_view(
             )
         }
     });
+    let (days, models) = tokens(st, strings);
     PopupView {
+        days,
+        models,
+        week_total: st
+            .usage
+            .as_ref()
+            .map(|u| compact(u.days.iter().map(|d| d.1).sum())),
         email: st.profile.as_ref().and_then(|p| p.email.clone()),
         plan: st.profile.as_ref().and_then(|p| p.plan.clone()),
         quotas,
@@ -220,7 +285,7 @@ mod tests {
         assert_eq!(v.plan.as_deref(), Some("Pro"));
         assert_eq!(v.quotas.len(), 2);
         let five = &v.quotas[0];
-        assert_eq!(five.name, "5 часов");
+        assert_eq!(five.name, "Сессия · 5 часов");
         assert_eq!(five.percent, 42);
         assert_eq!(five.reset_text.as_deref(), Some("сброс через 2 ч 14 мин"));
         assert_eq!(five.color, "blue");
@@ -309,6 +374,26 @@ mod tests {
         assert!(tooltip_text(&st, &s, &ru, NOW).contains("43 мин"));
         assert!(build_view(&st, &s, &ru, NOW + Duration::minutes(43)).can_refresh);
         assert!(build_view(&default_state(), &s, &ru, NOW).can_refresh);
+    }
+
+    #[test]
+    fn tokens_by_day_and_model() {
+        let day = |d| chrono::NaiveDate::from_ymd_opt(2026, 11, d).unwrap();
+        let mut st = default_state();
+        st.usage = Some(crate::history::Usage {
+            days: vec![(day(3), 4_000_000), (day(4), 1_000_000)],
+            models: (0..7).map(|i| (format!("M{i}"), 1000 - i)).collect(),
+        });
+        let v = build_view(&st, &Settings::default(), &Strings::new(Lang::Ru), NOW);
+        assert_eq!(v.week_total.as_deref(), Some("5M"));
+        assert_eq!((v.days[0].name.as_str(), v.days[0].fraction), ("вт", 1.0));
+        assert_eq!(
+            (v.days[1].name.as_str(), v.days[1].fraction),
+            ("Сегодня", 0.25)
+        );
+        assert!(v.days[1].today && !v.days[0].today);
+        assert_eq!(v.models.len(), 5);
+        assert_eq!(v.models[0].count, "1K");
     }
 
     #[test]

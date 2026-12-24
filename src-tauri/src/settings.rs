@@ -16,6 +16,8 @@ pub struct Settings {
     pub poll_idle_secs: u64,
     pub hidden_quotas: Vec<String>,
     pub tray_bars: Vec<String>,
+    /// Install new versions from GitHub without asking.
+    pub auto_update: bool,
 }
 
 impl Default for Settings {
@@ -29,6 +31,7 @@ impl Default for Settings {
             poll_idle_secs: 600,
             hidden_quotas: vec![],
             tray_bars: vec!["five_hour".into(), "seven_day".into()],
+            auto_update: true,
         }
     }
 }

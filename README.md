@@ -20,6 +20,9 @@ quotas) in real time. Windows, macOS, Linux. English summary below.*
 - Русский и английский интерфейс, язык выбирается по системе.
 - Если Claude просит подождать, показывает последние цифры и время следующей попытки, в том числе
   после перезапуска.
+- Токены за 7 дней по дням и по моделям, из истории Claude Code на этом компьютере.
+- Само обновляется до последнего релиза на GitHub (Windows, macOS и AppImage; `.deb` и `.rpm` только
+  сообщают о новой версии).
 - Ничего не нужно настраивать: используется вход, который уже сделан в Claude Code.
 
 ## Требования
@@ -68,7 +71,8 @@ cargo test --lib       # юнит-тесты
   "poll_active_secs": 180,
   "poll_idle_secs": 600,
   "hidden_quotas": [],
-  "tray_bars": ["five_hour", "seven_day"]
+  "tray_bars": ["five_hour", "seven_day"],
+  "auto_update": true
 }
 ```
 
@@ -76,6 +80,7 @@ cargo test --lib       # юнит-тесты
 - `pace_alerts`: предупреждать о порогах только тогда, когда расход обгоняет прошедшее время.
 - `hidden_quotas`: ключи квот, которые не нужно показывать (например, `"seven_day_opus"`).
 - `tray_bars`: какие две квоты рисовать в иконке.
+- `auto_update`: ставить новые версии без вопросов. При `false` остаётся пункт меню «Проверить обновления».
 
 Приложение никогда не создаёт и не изменяет этот файл.
 
@@ -83,7 +88,8 @@ cargo test --lib       # юнит-тесты
 
 Токен берётся из входа Claude Code: переменная `CLAUDE_CODE_OAUTH_TOKEN`, затем Связка ключей macOS
 («Claude Code-credentials»), затем файл `~/.claude/.credentials.json`. Приложение обращается только
-к `api.anthropic.com`. Подробности — в [PRIVACY.md](PRIVACY.md).
+к `api.anthropic.com` и к релизам этого проекта на GitHub. Токены считаются по файлам
+`~/.claude/projects/**/*.jsonl`: повторы одного ответа учитываются один раз, кэш входит в сумму. Подробности — в [PRIVACY.md](PRIVACY.md).
 
 ## English
 

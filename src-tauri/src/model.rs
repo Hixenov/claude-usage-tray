@@ -71,6 +71,8 @@ pub struct AppState {
     pub profile: Option<Profile>,
     pub last_error: Option<ApiError>,
     pub last_change: Option<OffsetDateTime>,
+    /// Tokens from the local history; `None` until it is read.
+    pub usage: Option<crate::history::Usage>,
     /// When the next automatic attempt is due after an error.
     pub retry_at: Option<OffsetDateTime>,
 }

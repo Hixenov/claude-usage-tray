@@ -1,7 +1,11 @@
 # Конфиденциальность
 
-- **Сеть.** Приложение отправляет запросы только на `https://api.anthropic.com`
-  (`/api/oauth/usage` и `/api/oauth/profile`). Других серверов, аналитики и телеметрии нет.
+- **Сеть.** Приложение отправляет запросы на `https://api.anthropic.com` (`/api/oauth/usage` и
+  `/api/oauth/profile`) и раз в сутки проверяет новую версию в релизах этого проекта на GitHub
+  (отключается настройкой `auto_update`). Токен и данные об использовании на GitHub не отправляются.
+  Других серверов, аналитики и телеметрии нет.
+- **История Claude Code** (`~/.claude/projects`) читается только на этом компьютере. Из неё берутся
+  время, модель и число токенов, тексты сообщений не сохраняются и никуда не отправляются.
 - **Токен.** OAuth-токен Claude Code читается перед каждым запросом из переменной
   `CLAUDE_CODE_OAUTH_TOKEN`, из Связки ключей macOS или из `~/.claude/.credentials.json`.
   Он используется только в заголовке `Authorization`, нигде не сохраняется и не пишется в логи.
@@ -15,7 +19,9 @@
 
 ---
 
-**Privacy (English).** The app talks only to `api.anthropic.com`, reads the Claude Code OAuth token
+**Privacy (English).** The app talks to `api.anthropic.com` and, once a day,
+to the GitHub releases of this project (`auto_update` turns that off). It counts tokens from the local
+Claude Code history without keeping or sending any message text. It reads the Claude Code OAuth token
 before each request and never stores or logs it. It keeps the last percentages, reset times and the end
 of a rate-limit pause in `usage-cache.json` in the system cache folder (no e-mail, plan or token), and
 writes nothing else except the optional start-at-login entry.

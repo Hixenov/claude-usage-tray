@@ -24,6 +24,8 @@ serde_json = "1"
 time = { version = "0.3", features = ["serde", "parsing", "formatting", "macros"] }
 sys-locale = "0.3"
 tokio = { version = "1", features = ["sync", "time", "macros"] }
+tauri-plugin-updater = "2"
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 
 [profile.release]
 opt-level = "s"

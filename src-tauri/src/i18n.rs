@@ -94,6 +94,26 @@ pub fn quota_name(key: &str, lang: Lang) -> String {
     }
 }
 
+/// Quota title in the popup.
+pub fn quota_title(key: &str, lang: Lang) -> String {
+    match (key, lang) {
+        ("five_hour", Lang::Ru) => "Сессия · 5 часов".into(),
+        ("five_hour", Lang::En) => "Session · 5 hours".into(),
+        ("seven_day", Lang::Ru) => "Недельный · 7 дней".into(),
+        ("seven_day", Lang::En) => "Weekly · 7 days".into(),
+        _ => quota_name(key, lang),
+    }
+}
+
+/// Short weekday name, Monday is 0.
+pub fn weekday(from_monday: u32, lang: Lang) -> &'static str {
+    let names = match lang {
+        Lang::Ru => ["пн", "вт", "ср", "чт", "пт", "сб", "вс"],
+        Lang::En => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    };
+    names[from_monday as usize % 7]
+}
+
 /// Compact quota name for the tray tooltip.
 pub fn quota_short(key: &str, lang: Lang) -> String {
     match (key, lang) {

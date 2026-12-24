@@ -11,8 +11,10 @@ use tauri::{
 use tauri_plugin_positioner::{Position, WindowExt};
 
 pub const LABEL: &str = "popup";
-const WIDTH: f64 = 320.0;
-const MAX_HEIGHT: f64 = 480.0;
+const WIDTH: f64 = 382.0;
+const MAX_HEIGHT: f64 = 760.0;
+/// Room for the taskbar on a low screen.
+const SCREEN_MARGIN: f64 = 80.0;
 /// A tray click arriving this soon after a blur-close belongs to the same gesture.
 const REOPEN_GUARD: Duration = Duration::from_millis(300);
 
@@ -75,6 +77,7 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
     app.state::<Shared>()
         .popup_open
         .store(true, Ordering::Relaxed);
+    app.state::<Shared>().history_refresh.notify_one();
     poller::request_refresh(app);
     Ok(())
 }
@@ -119,6 +122,7 @@ pub fn get_strings(app: AppHandle) -> HashMap<String, String> {
 
 #[tauri::command]
 pub fn refresh(app: AppHandle) {
+    app.state::<Shared>().history_refresh.notify_one();
     poller::request_refresh(&app);
 }
 
@@ -137,7 +141,11 @@ pub fn fit_popup(app: AppHandle, height: f64) {
     let Some(w) = app.get_webview_window(LABEL) else {
         return;
     };
-    let _ = w.set_size(LogicalSize::new(WIDTH, height.clamp(80.0, MAX_HEIGHT)));
+    let screen = w.primary_monitor().ok().flatten().map_or(MAX_HEIGHT, |m| {
+        m.size().to_logical::<f64>(m.scale_factor()).height - SCREEN_MARGIN
+    });
+    let max = MAX_HEIGHT.min(screen).max(80.0);
+    let _ = w.set_size(LogicalSize::new(WIDTH, height.clamp(80.0, max)));
     let _ = w.as_ref().window().move_window(position(&app));
     if !w.is_visible().unwrap_or(false) {
         let _ = w.show();

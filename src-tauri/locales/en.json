@@ -21,6 +21,16 @@
   "popup_stale": "Data may be out of date",
   "popup_resets_in": "resets in {time}",
   "popup_loading": "Loading…",
+  "menu_update": "Check for updates",
+  "popup_today": "Today",
+  "popup_limits": "Limits",
+  "popup_days": "Tokens by day",
+  "popup_models": "Tokens by model",
+  "popup_week": "7 days",
+  "popup_no_tokens": "No records in the last 7 days",
+  "update_available": "Version {version} is available. Download it from the GitHub releases page",
+  "update_latest": "This is the latest version: {version}",
+  "update_failed": "Update failed: {msg}",
   "alert_threshold": "{name} limit: {percent}%, resets in {time}",
   "alert_reset": "{name} limit has reset"
 }

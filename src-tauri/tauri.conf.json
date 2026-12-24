@@ -23,5 +23,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNBRDE4M0IxMEY2RDEwREMKUldUY0VHMFBzWVBST3R2TTFnQ0RiSytVTzEvNnFER3BnSEtKU0htL0oxQmlWaVVpVWxQQUtTSGIK",
+      "endpoints": [
+        "https://github.com/Hixenov/claude-usage-tray/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

@@ -9,17 +9,37 @@
   <body>
     <main id="app">
       <header>
-        <div class="title" data-t="app_name">Claude Usage Tray</div>
-        <div class="account" id="account"></div>
+        <svg class="logo" viewBox="0 0 38 38" aria-hidden="true">
+          <rect width="38" height="38" rx="11" />
+          <path d="M19 9v20M9 19h20M12 12l14 14M26 12L12 26" />
+        </svg>
+        <div class="names">
+          <div class="title">Claude Code</div>
+          <div class="plan" id="plan"></div>
+        </div>
+        <button type="button" id="refresh">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4" />
+          </svg>
+        </button>
       </header>
-      <div class="banner error" id="error" hidden></div>
-      <div class="banner stale" id="stale" hidden data-t="popup_stale"></div>
-      <ul class="quotas" id="quotas"></ul>
-      <p class="loading" id="loading" data-t="popup_loading">…</p>
-      <footer>
-        <span id="updated"></span>
-        <button type="button" id="refresh" data-t="popup_refresh">Refresh</button>
-      </footer>
+      <section>
+        <h2><span data-t="popup_limits"></span></h2>
+        <div class="banner error" id="error" hidden></div>
+        <div class="banner stale" id="stale" hidden data-t="popup_stale"></div>
+        <ul id="quotas"></ul>
+        <p class="empty" id="loading" data-t="popup_loading">…</p>
+      </section>
+      <section id="tokens" hidden>
+        <h2><span data-t="popup_days"></span><span class="extra" id="week-total"></span></h2>
+        <ul id="days"></ul>
+        <h2 class="next">
+          <span data-t="popup_models"></span><span class="extra" data-t="popup_week"></span>
+        </h2>
+        <ul id="models"></ul>
+        <p class="empty" id="no-tokens" data-t="popup_no_tokens" hidden></p>
+      </section>
+      <footer><span class="dot" id="dot"></span><span id="updated"></span></footer>
     </main>
     <script src="popup.js"></script>
   </body>

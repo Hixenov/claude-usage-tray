@@ -34,6 +34,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let t = &shared.strings;
     let open = MenuItem::with_id(app, "open", t.t("menu_open"), true, None::<&str>)?;
     let refresh = MenuItem::with_id(app, "refresh", t.t("menu_refresh"), true, None::<&str>)?;
+    let update = MenuItem::with_id(app, "update", t.t("menu_update"), true, None::<&str>)?;
     let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
     let autostart = CheckMenuItem::with_id(
         app,
@@ -49,6 +50,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         &[
             &open,
             &refresh,
+            &update,
             &PredefinedMenuItem::separator(app)?,
             &autostart,
             &PredefinedMenuItem::separator(app)?,
@@ -66,6 +68,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(move |app, event| match event.id.as_ref() {
             "open" => popup::show(app),
             "refresh" => poller::request_refresh(app),
+            "update" => crate::updater::check_now(app),
             "autostart" => toggle_autostart(app, &autostart_item),
             "quit" => app.exit(0),
             _ => {}

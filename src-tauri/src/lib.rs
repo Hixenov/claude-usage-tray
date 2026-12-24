@@ -2,6 +2,7 @@ pub mod alerts;
 pub mod api;
 pub mod cache;
 pub mod credentials;
+pub mod history;
 pub mod i18n;
 pub mod model;
 pub mod pace;
@@ -10,6 +11,7 @@ pub mod popup;
 pub mod settings;
 pub mod tray;
 pub mod tray_icon;
+pub mod updater;
 pub mod view;
 
 use alerts::FiredSet;
@@ -30,7 +32,10 @@ pub struct Shared {
     pub strings: Strings,
     pub fired: Mutex<FiredSet>,
     pub refresh: tokio::sync::Notify,
+    pub history_refresh: tokio::sync::Notify,
     pub popup_open: AtomicBool,
+    /// A check or an installation of a new version is running.
+    pub updating: AtomicBool,
     /// Last manual refresh, for the 10 s throttle.
     pub last_manual: Mutex<Option<Instant>>,
     /// When the popup was last closed (a tray click right after a blur-close must not reopen it).
@@ -82,7 +87,9 @@ pub fn run() {
         strings: Strings::new(lang),
         fired: Mutex::new(fired),
         refresh: tokio::sync::Notify::new(),
+        history_refresh: tokio::sync::Notify::new(),
         popup_open: AtomicBool::new(false),
+        updating: AtomicBool::new(false),
         last_manual: Mutex::new(None),
         popup_closed_at: Mutex::new(None),
         tray_pos_known: AtomicBool::new(false),
@@ -101,6 +108,7 @@ pub fn run() {
             None,
         ))
         .plugin(tauri_plugin_positioner::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(shared)
         .invoke_handler(tauri::generate_handler![
             popup::get_state,
@@ -126,6 +134,8 @@ pub fn run() {
                 );
                 notify(&handle, &text);
             }
+            history::spawn(handle.clone());
+            updater::spawn(handle.clone());
             poller::spawn(handle);
             Ok(())
         })

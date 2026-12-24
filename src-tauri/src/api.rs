@@ -1,5 +1,5 @@
 //! Anthropic OAuth usage API: response parsing, status mapping, HTTP client.
-//! The only host this app ever contacts is `BASE_URL`.
+//! Usage data and the token only ever go to `BASE_URL`.
 
 use crate::credentials;
 use crate::model::{ApiError, Period, Profile, Quota};

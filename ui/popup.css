@@ -1,118 +1,210 @@
+/* Same look as Codex Usage Tray. */
 :root {
-  --bg: #ffffff;
-  --fg: #1d1d21;
-  --muted: #6b6b76;
-  --track: #e6e6ec;
-  --border: #dcdce3;
-  --blue: #4a90e2;
-  --orange: #f5a623;
-  --red: #e5484d;
-  --marker: #ffffff;
-  --marker-edge: rgba(0, 0, 0, 0.35);
-  --error-bg: #fdecec;
-  --stale-bg: #fff4e0;
-  color-scheme: light dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1f1f23;
-    --fg: #ececf1;
-    --muted: #9a9aa6;
-    --track: #34343b;
-    --border: #3a3a42;
-    --error-bg: #3a2124;
-    --stale-bg: #3a3020;
-  }
+  --bg: #1b1d25;
+  --card: #22252f;
+  --track: #363a49;
+  --line: #30333f;
+  --text: #eff0f8;
+  --muted: #9fa4b9;
+  --faint: #6f778e;
+  --accent: #9d97ff;
+  --past: #7d82a1;
+  --orange: #f8ad4b;
+  --red: #f45e67;
+  --green: #54cfa2;
+  --mono: Consolas, Menlo, "DejaVu Sans Mono", monospace;
+  color-scheme: dark;
 }
 
 * {
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;
   background: var(--bg);
-  color: var(--fg);
-  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Ubuntu, sans-serif;
+  color: var(--text);
+  font: 12px/1.35 "Segoe UI", "Helvetica Neue", system-ui, "Noto Sans", sans-serif;
   user-select: none;
-  overflow: hidden;
+  overflow-x: hidden;
 }
 
-main {
-  padding: 12px 14px 10px;
-  border: 1px solid var(--border);
+body::-webkit-scrollbar {
+  width: 0;
 }
 
 header {
-  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 15px 18px;
+  background: var(--card);
+}
+
+.logo {
+  width: 38px;
+  height: 38px;
+  flex: none;
+}
+
+.logo rect {
+  fill: #4a3029;
+}
+
+.logo path {
+  stroke: #e08a6b;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+.names {
+  flex: 1;
+  min-width: 0;
 }
 
 .title {
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 24px;
 }
 
-.account {
+.plan {
+  min-height: 14px;
   color: var(--muted);
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+button {
+  width: 33px;
+  height: 33px;
+  padding: 7px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--track);
+  color: var(--text);
+  cursor: pointer;
+}
+
+button svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+button:hover {
+  filter: brightness(1.15);
+}
+
+button:disabled {
+  opacity: 0.4;
+  filter: none;
+  cursor: default;
+}
+
+section {
+  padding: 0 18px;
+}
+
+h2 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 6px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+h2.next {
+  margin-top: 6px;
+}
+
+h2 .extra {
+  color: var(--faint);
+  font-family: var(--mono);
+  font-weight: 400;
+  text-transform: none;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .banner {
+  margin-bottom: 8px;
+  padding: 6px 9px;
   border-radius: 6px;
-  padding: 6px 8px;
-  margin-bottom: 10px;
-  font-size: 12px;
 }
 
 .banner.error {
-  background: var(--error-bg);
+  background: #3d262d;
 }
 
 .banner.stale {
-  background: var(--stale-bg);
+  background: #3a3226;
 }
 
-.quotas {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.empty {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .quota {
-  margin-bottom: 12px;
+  margin-bottom: 9px;
 }
 
 .quota .row {
   display: flex;
   justify-content: space-between;
   gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
 }
 
-.quota .percent {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
+.percent,
+.count {
+  font-family: var(--mono);
+}
+
+.percent {
+  font-size: 13px;
 }
 
 .bar {
   position: relative;
-  height: 8px;
-  margin: 4px 0 3px;
-  border-radius: 4px;
+  height: 6px;
+  border-radius: 3px;
   background: var(--track);
-  overflow: hidden;
 }
 
-.bar .fill {
+.quota .bar {
+  margin: 6px 0 5px;
+}
+
+.fill {
   height: 100%;
-  border-radius: 4px;
+  border-radius: 3px;
+  background: var(--past);
 }
 
-.fill.blue {
-  background: var(--blue);
+.fill.blue,
+.today .fill {
+  background: var(--accent);
 }
 
 .fill.orange {
@@ -123,52 +215,98 @@ header {
   background: var(--red);
 }
 
-.bar .marker {
+.percent.blue {
+  color: var(--accent);
+}
+
+.percent.orange {
+  color: var(--orange);
+}
+
+.percent.red {
+  color: var(--red);
+}
+
+.marker {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: -2px;
   width: 2px;
+  height: 10px;
   margin-left: -1px;
-  background: var(--marker);
-  box-shadow: 0 0 0 1px var(--marker-edge);
+  border-radius: 1px;
+  background: var(--text);
 }
 
 .reset {
   color: var(--muted);
-  font-size: 12px;
+  font: 11px/1.4 var(--mono);
 }
 
-.loading {
+.day {
+  display: grid;
+  grid-template-columns: 72px 195px 1fr;
+  align-items: center;
+  height: 23px;
   color: var(--muted);
-  margin: 0 0 10px;
+}
+
+.day .count {
+  color: var(--text);
+  text-align: right;
+}
+
+.day.today {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.model {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 23px;
+  margin-bottom: 4px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--card);
+  font-family: var(--mono);
+  overflow: hidden;
+}
+
+.model .share {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 5px;
+  background: var(--track);
+}
+
+.model span {
+  position: relative;
+}
+
+.model .count {
+  font-weight: 700;
 }
 
 footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
+  gap: 7px;
+  margin: 8px 18px 0;
+  padding: 9px 0 11px;
+  border-top: 1px solid var(--line);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
 }
 
-button {
-  font: inherit;
-  color: var(--fg);
-  background: var(--track);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  padding: 3px 10px;
-  cursor: pointer;
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
 }
 
-button:hover {
-  filter: brightness(1.08);
-}
-
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
+.dot.live {
+  background: var(--green);
 }

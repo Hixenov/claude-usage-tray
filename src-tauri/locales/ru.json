@@ -21,6 +21,16 @@
   "popup_stale": "Данные могут быть устаревшими",
   "popup_resets_in": "сброс через {time}",
   "popup_loading": "Загрузка…",
+  "menu_update": "Проверить обновления",
+  "popup_today": "Сегодня",
+  "popup_limits": "Лимиты",
+  "popup_days": "Токены по дням",
+  "popup_models": "Токены по моделям",
+  "popup_week": "7 дней",
+  "popup_no_tokens": "Нет записей за 7 дней",
+  "update_available": "Доступна версия {version}. Скачайте её на странице релизов GitHub",
+  "update_latest": "Установлена последняя версия: {version}",
+  "update_failed": "Не удалось обновиться: {msg}",
   "alert_threshold": "Лимит «{name}»: {percent}%, сброс через {time}",
   "alert_reset": "Лимит «{name}» восстановлен"
 }
