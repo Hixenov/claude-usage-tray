@@ -60,13 +60,28 @@ jobs:
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
 
+      # Only here: signing needs the key, and a local build has to work without it.
+      - name: Turn on signed update files
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs"), file = "src-tauri/tauri.conf.json";
+            const config = JSON.parse(fs.readFileSync(file, "utf8"));
+            config.bundle.createUpdaterArtifacts = true;
+            fs.writeFileSync(file, JSON.stringify(config, null, 2));
+          '
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tauriScript: cargo tauri
           releaseId: ${{ needs.draft.outputs.id }}
           args: ${{ matrix.args }}
+          # The publish job writes latest.json once, instead of four parallel jobs.
+          includeUpdaterJson: false
 
   # Only when every platform is built.
   publish:
@@ -75,6 +90,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release download "$TAG" --dir sigs --pattern '*.sig'
+          python3 scripts/latest-json.py "$TAG" sigs > latest.json
+          cat latest.json
+          gh release upload "$TAG" latest.json
       - env:
           GH_TOKEN: ${{ github.token }}
           ID: ${{ needs.draft.outputs.id }}
